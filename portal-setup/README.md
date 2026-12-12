@@ -111,7 +111,9 @@ this Mac and in Supabase. Back them up somewhere private if this Mac is the only
   in the same thread. Removing an item keeps the conversation. A client comment we have not
   answered shows "Reply" on the heading and in the menu, and "New comment" under their
   name in All clients. Nobody is emailed about a comment yet (that waits for Resend), so look.
-  Remove takes the item, its file and its comments away. Stored in `client_items` and
+  Remove takes the item, its file and its comments away. A heading named after one of the
+  project's steps folds shut ("An earlier stage", Show) once a later step has its own heading, so an
+  old round is never mistaken for the current files; finished deliverables sit above all of it. Stored in `client_items` and
   `client_comments` in `supabase.sql` (team adds and removes; author and "from the team" are set
   by the database, never the browser); files go to `client-files/<id>/shared/`. Checks:
   `db.test.mjs` and `shared.test.mjs`. Before that SQL has been run, the team sees a line saying

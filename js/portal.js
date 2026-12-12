@@ -334,6 +334,7 @@
 
   var sets = {};
   var openFolds = null;
+  var openGroups = {};
   var openPhases = null;
 
   /* ---------- shared with the client: files, links, comments ---------- */
@@ -635,11 +636,12 @@
       var chip = x.fresh ? '<span class="p-chip is-new">New</span>' : '<span class="p-chip is-ready">Ready</span>';
       return '<div class="dl__item' + (open ? " is-open" : "") + '" data-id="' + x.id + '">' +
         '<button class="dl__head" type="button" data-action="fold" data-id="' + x.id + '" aria-expanded="' + open + '" aria-controls="dl-' + x.id + '">' +
-        '<span><span class="dl__name">' + esc(x.name) + '</span><span class="dl__desc">' + esc(x.desc) + "</span></span>" +
+        '<span><span class="dl__name">' + esc(x.name) + "</span>" + (x.desc ? '<span class="dl__desc">' + esc(x.desc) + "</span>" : "") + "</span>" +
         chip + '<span class="dl__sign" aria-hidden="true"></span></button>' +
         '<div class="dl__wrap" id="dl-' + x.id + '"><div class="dl__inner"><div class="dl__body">' + deliverableBody(x) + "</div></div></div></div>";
     }).join("");
-    return head + shared + '<div class="dl">' + rows + "</div>" + (rest.length ? soon(rest) : "");
+    /* what we delivered comes first, then everything shared along the way */
+    return head + '<div class="dl">' + rows + "</div>" + shared + (rest.length ? soon(rest) : "");
   }
 
   /* The team's form: a file (one or several) or a link, under a heading,
@@ -678,21 +680,39 @@
     "</section>";
   }
 
-  /* Shared items, newest heading first, each with its comment thread. */
+  /* Shared items, newest heading first, each with its comment thread.
+     A heading named after a step of the project folds shut once a later
+     step has its own heading here: the earlier round stays one click
+     away and is never mistaken for the current files. */
+  function earlier(name, names) {
+    var idx = function (n) { for (var i = 0; i < C.steps.length; i++) if (C.steps[i].name === n) return i; return -1; };
+    var at = idx(name);
+    return at >= 0 && names.some(function (n) { return idx(n) > at; });
+  }
   function renderShared() {
     if (!SH.items.length && !SH.comments.length) return "";
-    var groups = sections().map(function (name) {
+    var names = sections();
+    var groups = names.map(function (name) {
       var items = SH.items.filter(function (x) { return x.section === name; });
       var last = items.concat(talkOf(name)).reduce(function (a, x) { return x.created_at > a ? x.created_at : a; }, "");
-      return { name: name, items: items, last: last };
+      return { name: name, items: items, last: last, fold: earlier(name, names) };
     });
-    groups.sort(function (a, b) { return a.last < b.last ? 1 : -1; });
-    return '<div class="shared">' + groups.map(function (g) {
+    groups.sort(function (a, b) { return a.fold !== b.fold ? (a.fold ? 1 : -1) : a.last < b.last ? 1 : -1; });
+    return '<div class="shared">' + groups.map(function (g, gi) {
       var chip = TEAM && waitingOnUs(g.name) ? ' <span class="p-chip is-action">Reply</span>' : "";
-      return '<section class="sh-group"><h2 class="sh-head">' + esc(g.name) + chip + "</h2>" +
-        (g.items.length ? '<div class="sh-items">' + g.items.map(renderItem).join("") + "</div>"
+      var body = (g.items.length ? '<div class="sh-items">' + g.items.map(renderItem).join("") + "</div>"
           : '<p class="p-note sh-gone">Everything under this heading was taken down. The conversation stays.</p>') +
-        renderTalk(g.name) + "</section>";
+        renderTalk(g.name);
+      if (!g.fold) return '<section class="sh-group"><h2 class="sh-head">' + esc(g.name) + chip + "</h2>" + body + "</section>";
+      var open = !!openGroups[g.name], n = g.items.length;
+      return '<section class="sh-group is-fold' + (open ? " is-open" : "") + '">' +
+        '<h2 class="sh-head"><button class="sh-fold" type="button" data-action="fold-group" data-section="' + esc(g.name) +
+          '" aria-expanded="' + open + '" aria-controls="shg-' + gi + '">' +
+          '<span><span class="sh-fold__name">' + esc(g.name) + chip + '</span><span class="sh-fold__meta">An earlier stage' +
+          (n ? ", " + n + (n === 1 ? " item" : " items") : "") + "</span></span>" +
+          '<span class="sh-fold__cue"><span class="sh-fold__word">' + (open ? "Hide" : "Show") + '</span><span class="dl__sign" aria-hidden="true"></span></span>' +
+        "</button></h2>" +
+        '<div class="sh-wrap" id="shg-' + gi + '"><div class="sh-inner">' + body + "</div></div></section>";
     }).join("") + "</div>";
   }
 
@@ -1245,6 +1265,14 @@
           setTimeout(qNext, REDUCED ? 0 : 360);
         }
         save();
+        break;
+      case "fold-group":
+        var grp = a.closest(".sh-group");
+        var go = !grp.classList.contains("is-open");
+        grp.classList.toggle("is-open", go);
+        a.setAttribute("aria-expanded", go);
+        a.querySelector(".sh-fold__word").textContent = go ? "Hide" : "Show";
+        openGroups[a.dataset.section] = go;
         break;
       case "fold":
         var item = a.closest(".dl__item");
